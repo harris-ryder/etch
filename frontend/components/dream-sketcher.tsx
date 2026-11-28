@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchHealth, streamDraw } from "@/lib/api";
 import { EtchEngine, type Stroke } from "@/lib/engine";
+import { drawOnMachine, stopMachine } from "@/lib/machine/client";
+import { MachineBadge } from "./machine-badge";
 import { Receipt, type ReceiptData } from "./receipt";
 import { Screen } from "./screen";
 import { ViewSwitch, type View } from "./view-switch";
@@ -10,8 +12,8 @@ import { ViewSwitch, type View } from "./view-switch";
 type Status = "idle" | "planning" | "imaging" | "drawing" | "done" | "error";
 
 const SHAKE_MS = 500;
-/** How long the submitted prompt takes to fade from the screen. Matches `.prompt-field.is-fading`. */
-const PROMPT_FADE_MS = 2600;
+/** How long the prompt takes to fade away for good, just before drawing starts. Matches `.prompt-field.is-leaving`. */
+const PROMPT_LEAVE_MS = 900;
 /** Canvas units per second. There is no speed control any more. */
 const DRAW_SPEED = 6000;
 
@@ -26,8 +28,13 @@ export function DreamSketcher() {
   const strokes = useRef<Stroke[]>([]);
 
   const [text, setText] = useState("");
-  /** True while a submitted prompt is fading away; the field is read-only until it has gone. */
-  const [fading, setFading] = useState(false);
+  /**
+   * What the submitted prompt is doing. `waiting`: it stays on the screen, fading in and
+   * out, while the picture is being made. `leaving`: it fades away for good just before the
+   * pen starts. The field is read-only until it is `idle` again.
+   */
+  const [prompt, setPrompt] = useState<"idle" | "waiting" | "leaving">("idle");
+  const fading = prompt !== "idle";
   const [view, setView] = useState<View>("drawing");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +84,8 @@ export function DreamSketcher() {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key.length !== 1 || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.activeElement === field.current) return;
+      // Typing in the machine's settings belongs to the settings.
+      if (document.querySelector("[data-machine]")) return;
       field.current?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey);
@@ -87,6 +96,8 @@ export function DreamSketcher() {
   const shake = useCallback(async (): Promise<void> => {
     request.current?.abort();
     engine.current?.stop();
+    // The real one cannot shake itself: it only stops, and the old picture stays until it is shaken by hand.
+    stopMachine();
     setShaking(true);
     await new Promise((resolve) => setTimeout(resolve, SHAKE_MS));
     engine.current?.clear();
@@ -100,13 +111,19 @@ export function DreamSketcher() {
       const dream = text.trim();
       if (!dream || fading || !engine.current) return;
 
-      // The words fade slowly from the screen, then the field is ready for the next dream.
+      // The words stay, breathing in and out, for as long as the picture takes to make.
       field.current?.blur();
-      setFading(true);
-      setTimeout(() => {
+      setPrompt("waiting");
+      /** Fades the words away for good; after that the field is ready for the next dream. */
+      let left = false;
+      const leave = async (): Promise<void> => {
+        if (left) return;
+        left = true;
+        setPrompt("leaving");
+        await new Promise((resolve) => setTimeout(resolve, PROMPT_LEAVE_MS));
         setText("");
-        setFading(false);
-      }, PROMPT_FADE_MS);
+        setPrompt("idle");
+      };
 
       // You would shake a real one before starting a new picture.
       if (engine.current.hasInk || engine.current.busy) await shake();
@@ -138,6 +155,9 @@ export function DreamSketcher() {
               update((previous) => ({ ...previous, image: drawEvent }));
               break;
             case "part":
+              // The words go just before the pen starts, so the two are never on the screen together.
+              await leave();
+              if (controller.signal.aborted) return;
               setStatus("drawing");
               for (const stroke of [
                 { kind: "connector", points: drawEvent.connector },
@@ -146,6 +166,8 @@ export function DreamSketcher() {
                 if (stroke.points.length === 0) continue;
                 strokes.current.push(stroke);
                 engine.current?.enqueue(stroke);
+                // The same stroke goes to the real Etch A Sketch, which draws it at its own pace.
+                drawOnMachine(stroke.points);
               }
               update((previous) => ({ ...previous, parts: [...previous.parts, drawEvent] }));
               break;
@@ -165,6 +187,7 @@ export function DreamSketcher() {
         setError(message === "Failed to fetch" ? "Could not reach the backend. Is `bun dev` running?" : message);
         setStatus("error");
         update((previous) => ({ ...previous, failed: true }));
+        void leave();
       }
     },
     [fading, shake, text],
@@ -181,12 +204,13 @@ export function DreamSketcher() {
 
   const placeholder = receipt ? "" : "Describe your dream…";
 
-  // No progress text: the screen stays quiet while it works. Only a failure, or a
-  // missing API key, is worth interrupting for, since otherwise nothing would ever appear.
+  // While it works the screen shows only the dream's own words, fading in and out. A
+  // failure, or a missing API key, is spelled out, since otherwise nothing would ever appear.
   const problem = error ?? (status === "idle" && provider === null ? "No API key is set. Add OPENROUTER_API_KEY to backend/.env and restart." : null);
 
   return (
     <main className="min-h-dvh">
+      <MachineBadge />
       {/* Drawing: the screen, dead centre. It stays mounted (only hidden) in the thinking view, so the pen keeps moving. */}
       <div className={view === "drawing" ? "flex min-h-dvh items-center justify-center p-6" : "hidden"}>
         {/* As large as fits: limited by the width, by 900px, and by the height left above the pill. */}
@@ -224,7 +248,7 @@ export function DreamSketcher() {
                   autoFocus
                   spellCheck={false}
                   aria-label="Describe your dream. Press Enter to draw."
-                  className={`prompt-field resize-none overflow-hidden bg-transparent outline-none placeholder:text-faint ${fading ? "is-fading" : ""}`}
+                  className={`prompt-field resize-none overflow-hidden bg-transparent outline-none placeholder:text-faint ${prompt === "waiting" ? "is-waiting" : prompt === "leaving" ? "is-leaving" : ""}`}
                 />
               </div>
             </form>

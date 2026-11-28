@@ -26,6 +26,24 @@ without a key the page says so and `POST /api/draw` answers 503. Restart
 `bun dev` after changing `.env`. (`frontend/next.config.ts` loads `backend/.env`
 when it exists, so the key stays in that one git-ignored file.)
 
+## The real machine
+
+With the motorised Etch A Sketch plugged in (an MKS DLC32 running GRBL, on
+USB), every dream drawn on the page is drawn on it too. Open
+<http://localhost:3000/machine> (the line in the page's top-right corner links
+to it), pick the port and press Connect. Then jog the stylus to the bottom-left
+corner and press **Set bottom-left**, jog to the top-right and press **Set
+top-right**. The bottom-left has to be set again after every power-up, since
+there are no limit switches.
+
+The page sends each stroke to `POST /api/machine` as it starts drawing it. The
+server fits the 1000 x 700 canvas inside the calibrated screen, keeping its
+shape, and feeds GRBL at its own pace, so the machine finishes well after the
+screen does. A new dream stops the machine; it cannot shake itself, so shake it
+by hand first. `frontend/lib/machine/server/machine.ts` owns the serial port;
+the screen size and speeds are saved to `frontend/.etch-machine.json`. With no
+board, the port list offers a simulator.
+
 ## Deploy to Vercel
 
 It is a single project: the page and the API deploy together.

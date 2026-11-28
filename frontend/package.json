@@ -12,7 +12,8 @@
     "hono": "^4.13.21",
     "next": "^16.4.6",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "serialport": "^13.0.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

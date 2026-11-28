@@ -17,6 +17,8 @@ const config: NextConfig = {
   outputFileTracingRoot: root,
   // The backend package is TypeScript source, compiled as part of this app.
   transpilePackages: ["@etch/backend"],
+  // The machine's serial port is a native module; load it at run time, don't bundle it.
+  serverExternalPackages: ["serialport"],
   agentRules: false,
 };
 

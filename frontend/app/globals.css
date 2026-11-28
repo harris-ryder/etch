@@ -126,11 +126,25 @@ input {
   height: 100%;
   transition: opacity 200ms ease;
 }
-/* Once sent, the words fade slowly away. Keep in step with PROMPT_FADE_MS. */
-.prompt-field.is-fading {
+/* Once sent, the words stay and breathe in and out while the picture is made. */
+@keyframes prompt-wait {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.18;
+  }
+}
+.prompt-field.is-waiting {
+  caret-color: transparent;
+  animation: prompt-wait 3200ms ease-in-out infinite;
+}
+/* Just before the pen starts they fade away for good. Keep in step with PROMPT_LEAVE_MS. */
+.prompt-field.is-leaving {
   opacity: 0;
   caret-color: transparent;
-  transition: opacity 2600ms ease-in;
+  transition: opacity 900ms ease-in;
 }
 
 /* ---- Drawing / Thinking switch ---------------------------------------- */
@@ -352,8 +366,11 @@ input {
   .scroll-veil::after {
     animation: none;
   }
-  .prompt-field.is-fading,
+  .prompt-field.is-leaving,
   .view-switch button {
     transition: none;
+  }
+  .prompt-field.is-waiting {
+    animation: none;
   }
 }
