@@ -3,15 +3,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { machine } from "@/lib/machine/client";
 import { SIM_PORT } from "@/lib/machine/types";
-import type { Config, PortInfo } from "@/lib/machine/types";
+import type { Config, PortInfo, Preset } from "@/lib/machine/types";
 import { useMachine } from "@/lib/machine/use-machine";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group";
+import { Tooltip, TooltipProvider } from "./ui/tooltip";
 
 /** Jog distances, in the board's millimetres. */
-const STEPS = [0.1, 1, 5, 10, 40];
+const STEPS = [5, 10, 40];
+/** Grid area, what a screen reader calls it, and the direction as x and y. */
 const DIRS: [string, string, number, number][] = [
-  ["ul", "↖", -1, 1], ["u", "↑", 0, 1], ["ur", "↗", 1, 1],
-  ["l", "←", -1, 0], ["r", "→", 1, 0],
-  ["dl", "↙", -1, -1], ["d", "↓", 0, -1], ["dr", "↘", 1, -1],
+  ["ul", "up and left", -1, 1], ["u", "up", 0, 1], ["ur", "up and right", 1, 1],
+  ["l", "left", -1, 0], ["r", "right", 1, 0],
+  ["dl", "down and left", -1, -1], ["d", "down", 0, -1], ["dr", "down and right", 1, -1],
 ];
 const KEYS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -19,9 +26,6 @@ const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, 1],
   ArrowDown: [0, -1],
 };
-
-const BUTTON = "rounded-lg border border-faint px-3 py-1.5 enabled:hover:border-muted disabled:opacity-40";
-const SOLID = "rounded-lg border border-body bg-body px-3 py-2 text-page! disabled:opacity-40";
 
 /**
  * Connects the real Etch A Sketch and tells it where the screen is: jog the
@@ -31,8 +35,11 @@ const SOLID = "rounded-lg border border-body bg-body px-3 py-2 text-page! disabl
 export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
   const { snap, settings, config, log } = useMachine();
   const [ports, setPorts] = useState<PortInfo[]>([]);
-  const [port, setPort] = useState<string>(SIM_PORT);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(10);
+  /** How the screen is found: by picking a saved size, or by jogging to its corners. */
+  const [calibration, setCalibration] = useState<"preset" | "manual">("preset");
+  /** True once both corners have been set by hand, which is when there is a new size worth saving. */
+  const [measured, setMeasured] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const logEnd = useRef<HTMLDivElement | null>(null);
 
@@ -49,18 +56,7 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
   const rescan = useCallback(async () => {
     const found = await machine<PortInfo[]>("ports").catch(() => []);
     setPorts(found);
-    return found;
   }, []);
-
-  useEffect(() => {
-    void rescan().then((found) => {
-      if (found[0]) setPort(found[0].path);
-    });
-  }, [rescan]);
-
-  useEffect(() => {
-    if (snap.port) setPort(snap.port);
-  }, [snap.port]);
 
   useEffect(() => {
     logEnd.current?.scrollIntoView({ block: "end" });
@@ -80,7 +76,7 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
     const onKey = (event: KeyboardEvent): void => {
       const direction = KEYS[event.key];
       const target = event.target as HTMLElement | null;
-      if (!direction || event.repeat || target?.tagName === "INPUT" || target?.tagName === "SELECT") return;
+      if (!direction || event.repeat || target?.tagName === "INPUT" || target?.closest('[role="combobox"], [role="listbox"]')) return;
       event.preventDefault();
       void jog(direction[0], direction[1]);
     };
@@ -91,91 +87,172 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
   const patch = (change: Partial<Config>) => run(() => machine("config", { config: change }));
   const invertMask = parseInt(settings["3"] ?? "0", 10) || 0;
   const swap = config?.swap ?? true;
+  // A machine that has been running since before presets existed has none yet: its measured screen stands in.
+  const presets: Preset[] = config ? (config.presets ?? [{ name: "Travel", width: config.width, height: config.height }]) : [];
+  const current = presets.find((preset) => preset.width === config?.width && preset.height === config?.height);
+  const savePreset = (): void => {
+    if (!config) return;
+    const name = window.prompt("Name this screen size", current?.name ?? "")?.trim();
+    if (!name) return;
+    void patch({ presets: [...presets.filter((preset) => preset.name !== name), { name, width: config.width, height: config.height }] });
+  };
 
+  // The subhead says it all: connected or not, to what, and whether it is calibrated.
   let status = "Not connected";
   if (snap.connected) {
-    if (snap.job) status = `Drawing ${snap.job.sent} of ${snap.job.total} points`;
-    else if (snap.state.startsWith("Alarm")) status = "Locked (alarm). Press Unlock.";
-    else if (!snap.homed) status = "Connected. Corners not set, so dreams will not be drawn on it yet.";
-    else status = "Ready. The next dream will be drawn on it too.";
+    const name = snap.port === SIM_PORT ? "Simulator" : (snap.port ?? "Machine");
+    if (snap.job) status = `${name}, drawing ${snap.job.sent} of ${snap.job.total} points`;
+    else if (snap.state.startsWith("Alarm")) status = `${name}, locked`;
+// With a preset, a saved size is all it needs: the corner is found again before every drawing.
+    // By hand, it is not calibrated until both corners have been set.
+    else status = `${name}, ${(calibration === "preset" ? !!current : measured) ? "calibrated" : "not calibrated"}`;
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-5 px-6 py-14">
+    <TooltipProvider delayDuration={250}>
+    <main className={embedded ? "flex w-full flex-col gap-5 px-6 pb-6 pt-4" : "mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-5 px-6 py-14"}>
       <header>
         <h1 className="text-[1.5em]">The machine</h1>
-        <p className="text-muted">{status}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="min-w-0 text-muted">{status}</p>
+          {snap.connected && (
+            <button type="button" className="shrink-0 cursor-pointer text-muted hover:text-body" onClick={() => run(() => machine("disconnect"))}>
+              Disconnect
+            </button>
+          )}
+        </div>
       </header>
 
       {error && (
-        <p role="alert" className="cursor-pointer rounded-lg border border-faint px-3 py-2" onClick={() => setError(null)}>
+        <p role="alert" className="cursor-pointer rounded-[0.62em] border-[1.5px] border-faint px-[0.95em] py-2" onClick={() => setError(null)}>
           {error}
         </p>
       )}
 
-      <section className="flex flex-wrap items-center gap-2">
-        {snap.connected ? (
-          <>
-            <span className="text-muted">{snap.port === SIM_PORT ? "Simulator" : snap.port}</span>
-            <span className="flex-1" />
-            {snap.state.startsWith("Alarm") && (
-              <button className={BUTTON} onClick={() => run(() => machine("unlock"))}>Unlock</button>
-            )}
-            <button className={BUTTON} onClick={() => run(() => machine("disconnect"))}>Disconnect</button>
-            <button className={SOLID} onClick={() => run(() => machine("stop"))}>Stop</button>
-          </>
-        ) : (
-          <>
-            <select className={`${BUTTON} min-w-0 flex-1 bg-page`} value={port} onChange={(event) => setPort(event.target.value)}>
-              {ports.map((found) => (
-                <option key={found.path} value={found.path}>{found.label}</option>
-              ))}
-              <option value={SIM_PORT}>Simulator (no board)</option>
-            </select>
-            <button className={BUTTON} onClick={() => void rescan()}>Rescan</button>
-            <button className={SOLID} onClick={() => run(() => machine("connect", { port }))}>Connect</button>
-          </>
-        )}
+      {snap.connected && snap.state.startsWith("Alarm") && (
+        <Button className="w-full" onClick={() => run(() => machine("unlock"))}>Unlock</Button>
+      )}
+
+      {!snap.connected && (
+        <section className="flex items-center gap-2">
+            {/* Choosing a port connects to it. The list is read again each time it opens. */}
+            <Select value="" onValueChange={(chosen) => run(() => machine("connect", { port: chosen }))} onOpenChange={(open) => open && void rescan()}>
+              <SelectTrigger className="flex-1" aria-label="Connect to">
+                <SelectValue placeholder="Connect to…" />
+              </SelectTrigger>
+              <SelectContent>
+                {ports.map((found) => (
+                  <SelectItem key={found.path} value={found.path}>{found.label}</SelectItem>
+                ))}
+                <SelectItem value={SIM_PORT}>Simulator</SelectItem>
+              </SelectContent>
+            </Select>
+        </section>
+      )}
+
+      {/* Moving the stylus: the arrows start a move, the square in the middle stops one. */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3 text-muted">
+          <h2>Move</h2>
+          {/* Where the stylus is, and how big the screen is. */}
+          <p className="min-w-0 truncate">
+            {snap.connected && `${snap.pos[0].toFixed(1)}, ${snap.pos[1].toFixed(1)} of `}
+            {config && `${config.width} × ${config.height} mm`}
+          </p>
+        </div>
+        {/* The pad, with the jog distance as a stack of the same height beside it. */}
+        <div className="flex items-stretch gap-3">
+        <div className="grid gap-1.5" style={{ gridTemplateAreas: '"ul u ur" "l stop r" "dl d dr"' }}>
+          {DIRS.map(([area, name, dx, dy]) => (
+            <Button key={area} size="icon" className="text-faint hover:text-body" aria-label={`Jog ${name}`} style={{ gridArea: area }} disabled={!idle} onClick={() => void jog(dx, dy)}>
+              {/* One arrow, turned to point each way, so all eight match. */}
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: `rotate(${(Math.atan2(dx, dy) * 180) / Math.PI}deg)` }}>
+                <path d="M9 15V3M4.5 7.5 9 3l4.5 4.5" />
+              </svg>
+            </Button>
+          ))}
+          <Tooltip label="Stop. Halts the stylus where it is, and abandons a drawing in progress.">
+            <Button variant="default" size="icon" aria-label="Stop" style={{ gridArea: "stop" }} disabled={!snap.connected} onClick={() => run(() => machine("stop"))}>
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+                <rect x="2" y="2" width="10" height="10" rx="1.5" fill="currentColor" />
+              </svg>
+            </Button>
+          </Tooltip>
+        </div>
+        <ToggleGroup type="single" orientation="vertical" className="h-auto flex-1 flex-col gap-1.5 overflow-visible rounded-none border-0 bg-transparent" value={String(step)} onValueChange={(value) => value && setStep(Number(value))} aria-label="Jog distance">
+          {STEPS.map((size) => (
+            <ToggleGroupItem key={size} value={String(size)} className="rounded-[0.35em] first:rounded-t-[0.62em] last:rounded-b-[0.62em] border-[1.5px] border-faint bg-page first:border-l-[1.5px] hover:border-body data-[state=on]:border-body">
+              {size} mm
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        </div>
       </section>
 
+      {/* Telling it where the screen is: these only record a corner, apart from the last, which goes and finds one. */}
       <section className="flex flex-col gap-3">
-        <p className="text-muted">
-          Jog the stylus to the bottom-left corner and set it, then to the top-right corner and set it. The
-          bottom-left has to be set again after every power-up.
-        </p>
-        <div className="grid justify-center gap-1.5" style={{ gridTemplateAreas: '"ul u ur" "l . r" "dl d dr"', gridTemplateColumns: "repeat(3, 3.6em)", gridTemplateRows: "repeat(3, 3.1em)" }}>
-          {DIRS.map(([area, arrow, dx, dy]) => (
-            <button key={area} className={`${BUTTON} text-[1.2em]`} style={{ gridArea: area }} disabled={!idle} onClick={() => void jog(dx, dy)}>
-              {arrow}
-            </button>
-          ))}
+        <div className="flex items-baseline justify-between gap-3 text-muted">
+          <h2>Calibration</h2>
+          <div role="tablist" aria-label="How to calibrate" className="flex gap-3">
+            {(["preset", "manual"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                aria-selected={calibration === mode}
+                className={`cursor-pointer capitalize hover:text-body ${calibration === mode ? "text-body underline underline-offset-4" : ""}`}
+                onClick={() => {
+                  if (mode === "manual" && calibration !== "manual") setMeasured(false);
+                  setCalibration(mode);
+                }}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {STEPS.map((size) => (
-            <button key={size} className={size === step ? SOLID.replace("py-2", "py-1.5") : BUTTON} onClick={() => setStep(size)}>
-              {size} mm
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          <button className={`${SOLID} flex-1`} disabled={!idle} onClick={() => run(() => machine("setOrigin"))}>
-            Set bottom-left
-          </button>
-          <button className={`${SOLID} flex-1`} disabled={!idle || !snap.homed} onClick={() => run(() => machine("setCorner"))}>
-            Set top-right
-          </button>
-        </div>
-        <button className={`${BUTTON} w-full`} disabled={!idle} onClick={() => run(() => machine("home"))}>
-          Find bottom-left by itself
-        </button>
-        <p className="text-muted">
-          After a power-up this is all it needs: it drives into the bottom-left corner, lets the motors stall
-          against the frame, and uses the saved screen size.
-        </p>
-        <p className="text-muted">
-          {snap.connected && `Stylus at ${snap.pos[0].toFixed(1)}, ${snap.pos[1].toFixed(1)}. `}
-          {config && `Screen ${config.width} × ${config.height}.`}
-        </p>
+        {calibration === "preset" ? (
+          // A known Etch A Sketch: pick its size. It finds its own corner before every drawing.
+          <div className="flex items-stretch gap-2">
+            <Select
+              value={current?.name ?? ""}
+              onValueChange={(name) => {
+                const preset = presets.find((found) => found.name === name);
+                if (preset) void patch({ width: preset.width, height: preset.height });
+              }}
+            >
+              <SelectTrigger className="flex-1" aria-label="Screen size">
+                <SelectValue placeholder="Choose a size…" />
+              </SelectTrigger>
+              <SelectContent>
+                {presets.map((preset) => (
+                  <SelectItem key={preset.name} value={preset.name}>
+                    {preset.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : (
+          // An unknown one: jog to each corner and mark it. The result can be kept as a preset.
+          <div className="flex items-center gap-2">
+            <Tooltip label="Set bottom-left. Jog the stylus into the bottom-left corner of the screen, then press this. Needed after every power-up.">
+              <Button variant="default" size="icon" aria-label="Set bottom-left corner" disabled={!idle} onClick={() => { setMeasured(false); void run(() => machine("setOrigin")); }}>
+                <CornerIcon corner="bottom-left" />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Set top-right. Jog the stylus into the top-right corner, then press this. It measures the screen, and is remembered.">
+              <Button variant="default" size="icon" aria-label="Set top-right corner" disabled={!idle || !snap.homed} onClick={() => run(async () => { await machine("setCorner"); setMeasured(true); })}>
+                <CornerIcon corner="top-right" />
+              </Button>
+            </Tooltip>
+            {measured && snap.connected && (
+              <button type="button" className="ml-auto cursor-pointer text-muted hover:text-body" onClick={savePreset}>
+                Save as preset
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {config && (
@@ -184,19 +261,19 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
           <div className="mt-3 flex flex-col gap-2.5">
             <NumberField label="Drawing speed (mm/min)" value={config.drawFeed} onSave={(value) => patch({ drawFeed: value })} />
             <NumberField label="Jog speed (mm/min)" value={config.jogFeed} onSave={(value) => patch({ jogFeed: value })} />
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={!!(invertMask & (swap ? 2 : 1))} disabled={!idle} onChange={() => run(() => machine("invert", { axis: 0 }))} />
+            <label className="flex cursor-pointer items-center gap-2.5">
+              <Checkbox checked={!!(invertMask & (swap ? 2 : 1))} disabled={!idle} onCheckedChange={() => run(() => machine("invert", { axis: 0 }))} />
               Left and right are the wrong way round
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={!!(invertMask & (swap ? 1 : 2))} disabled={!idle} onChange={() => run(() => machine("invert", { axis: 1 }))} />
+            <label className="flex cursor-pointer items-center gap-2.5">
+              <Checkbox checked={!!(invertMask & (swap ? 1 : 2))} disabled={!idle} onCheckedChange={() => run(() => machine("invert", { axis: 1 }))} />
               Up and down are the wrong way round
             </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={swap} disabled={!idle} onChange={() => patch({ swap: !swap })} />
+            <label className="flex cursor-pointer items-center gap-2.5">
+              <Checkbox checked={swap} disabled={!idle} onCheckedChange={() => patch({ swap: !swap })} />
               Swap the two motors
             </label>
-            <div className="h-40 overflow-auto rounded-lg border border-faint px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-muted">
+            <div className="h-40 overflow-auto rounded-[0.62em] border-[1.5px] border-faint px-3 py-2 font-mono text-[11.5px] leading-[1.55] text-muted">
               {log.map((entry) => (
                 <div key={entry.id}>{entry.kind === "tx" ? `> ${entry.text}` : entry.text}</div>
               ))}
@@ -208,6 +285,18 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
 
       {!embedded && <a href="/" className="text-link underline">Back to the drawing</a>}
     </main>
+    </TooltipProvider>
+  );
+}
+
+/** The screen as a faint frame, with an anchor point pinned in one of its corners. */
+function CornerIcon({ corner }: { corner: "bottom-left" | "top-right" }) {
+  const [x, y] = corner === "bottom-left" ? [4.5, 15.5] : [15.5, 4.5];
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="4.5" y="4.5" width="11" height="11" rx="1" opacity="0.45" />
+      <circle cx={x} cy={y} r="2.6" fill="currentColor" stroke="none" />
+    </svg>
   );
 }
 
@@ -222,9 +311,9 @@ function NumberField({ label, value, onSave }: { label: string; value: number; o
   return (
     <label className="flex items-center justify-between gap-3">
       <span>{label}</span>
-      <input
+      <Input
         inputMode="decimal"
-        className="w-24 rounded-lg border border-faint bg-page px-2 py-1 text-right"
+        className="w-24 text-right"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}

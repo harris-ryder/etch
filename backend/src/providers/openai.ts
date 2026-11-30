@@ -30,7 +30,7 @@ Reply with JSON only, in exactly this shape:
       "id": string,     // unique kebab-case id
       "name": string,   // one to three words, e.g. "dunes", "sandcastle", "two moons"
       "bbox": { "x": number, "y": number, "w": number, "h": number }, // where it sits in the picture: normalised 0..1, origin top-left, landscape sheet
-      "narration": string // one sentence in a literary storyteller's voice, shown while this part draws
+      "narration": string // one sentence in a literary storyteller's voice, shown while this part draws. It may hint at what the dream means, but never states it
     }
   ]
 }
@@ -40,6 +40,10 @@ The "prompt" (6 to 9 sentences):
 - Every picture has three things: a setting that places it (a street, a shoreline, a room, a field, with a horizon or walls and something in the distance), at least one figure or creature doing something, and the strange thing the dream is about. The strange thing is part of the scene, not a specimen shown on its own: it takes up no more than about half the sheet, and the rest is the world around it.
 - Show the story through action and relationship: someone climbing in, waiting, running after, looking back, carrying something. One clear thing is happening, and a second smaller thing is going on somewhere else in the picture.
 - Describe ONE picture, composed as a whole on a landscape sheet with foreground, middle and distance: where each thing sits relative to the others (left, right, in front, far off). Keep everything inside the sheet with a little margin; nothing important is cut off by an edge. Be exact about placement, because your boxes below must match it.
+- Choose a dramatic fisheye viewpoint and say what it is: from the floor looking up, from the ceiling looking down, or with the lens almost touching the nearest thing. Say what looms largest in front of the lens, what curves away around it (walls, table edges, the horizon), and what is tiny in the distance.
+- People are characters, not figures. Give each one a face and say what it shows (wide-eyed, grinning, frowning in concentration, half asleep), and a detail or two that makes them someone: age, hair, what they wear. At least one face is turned towards the viewer.
+- Read the dream before you draw it. First ask what it might be about underneath: a worry, a wish, a loss, something the dreamer is avoiding or reaching for. Then decide how literal to be. Where the dream is vivid and absurd in its own right (a ship in the soup, a teacher who is a heron), draw exactly that: the absurdity is the point. Where it is plain, vague or about a feeling (being late, falling, an exam, someone who has gone), do not just illustrate the sentence: find an image that carries the meaning and draw that instead, or alongside it.
+- Most pictures do both: the thing the dreamer saw, and one quiet hidden thing that says what it means. Put the hidden thing somewhere a person finds on a second look: a shadow that is the wrong shape, a reflection that shows something else, an object in the background that should not be there, a figure whose face or posture gives the feeling away, one thing repeated at a different scale. It is shown, never explained: no labels, no captions, and nothing in the picture is a diagram of an idea.
 - Honour the specifics of the dream. If it says Mars, there are craters and two moons. Never fall back on a generic house, tree and sun.
 - Keep it drawable: a handful of things, not a crowd. No text, lettering, borders or frames.
 

@@ -1,4 +1,4 @@
-import { connectComponents } from "../geometry/connect";
+import { connectComponents, labelComponents } from "../geometry/connect";
 import { eulerWalk } from "../geometry/euler";
 import { buildSkeletonGraph, pruneSpurs, refineEdges, type Graph } from "../geometry/graph";
 import { hatchPath } from "../geometry/hatch";
@@ -61,6 +61,51 @@ export function rasterToPath(raster: Raster, style: Style): Point[] {
 }
 
 /**
+ * Turns small solid dots into rings before the picture is thinned.
+ *
+ * Thinning reduces a dot to a pixel or two, which is then thrown away as a
+ * speck. In a drawing those dots are the eyes, nostrils and buttons, and a face
+ * without them is a blank oval. Emptied to its rim, a dot thins to a small
+ * loop that survives and is drawn as a little circle.
+ */
+function hollowDots(mask: Bitmap, k: number): Bitmap {
+  const { width: w, height: h } = mask;
+  const { labels, sizes } = labelComponents(mask);
+  const n = sizes.length;
+  const left = new Int32Array(n).fill(w);
+  const right = new Int32Array(n).fill(-1);
+  const top = new Int32Array(n).fill(h);
+  const bottom = new Int32Array(n).fill(-1);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const l = labels[y * w + x]!;
+      if (!l) continue;
+      if (x < left[l]!) left[l] = x;
+      if (x > right[l]!) right[l] = x;
+      if (y < top[l]!) top[l] = y;
+      if (y > bottom[l]!) bottom[l] = y;
+    }
+  }
+  // A dot is small, and solid: it fills about half of the square around it or more. A short stroke does not.
+  const dot = new Uint8Array(n);
+  for (let l = 1; l < n; l++) {
+    const side = Math.max(right[l]! - left[l]!, bottom[l]! - top[l]!) + 1;
+    if (side >= 1.2 * k && side <= 7 * k && sizes[l]! >= 0.45 * side * side) dot[l] = 1;
+  }
+  const data = Uint8Array.from(mask.data);
+  const ink = mask.data;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (!dot[labels[i]!]) continue;
+      // Inside the dot: every neighbour is ink too.
+      if (ink[i - 1] && ink[i + 1] && ink[i - w] && ink[i + w] && ink[i - w - 1] && ink[i - w + 1] && ink[i + w - 1] && ink[i + w + 1]) data[i] = 0;
+    }
+  }
+  return { width: w, height: h, data };
+}
+
+/**
  * `line`, for a picture divided into parts.
  *
  * The whole picture is traced into ONE graph first, so no stroke is cut where
@@ -77,8 +122,9 @@ export function rasterToPath(raster: Raster, style: Style): Point[] {
  */
 export function traceLineParts(mask: Bitmap, parts: readonly Part[]): Point[][] {
   const k = Math.max(mask.width, mask.height) / 512;
-  const { bitmap } = connectComponents(zhangSuen(mask), Math.round(4 * k));
-  const graph: Graph = refineEdges(pruneSpurs(buildSkeletonGraph(bitmap), 2.5 * k), (points) => rdp(points, 0.2 * k));
+  // Small marks are kept: the features of a face are a few pixels each.
+  const { bitmap } = connectComponents(zhangSuen(hollowDots(mask, k)), Math.round(2 * k));
+  const graph: Graph = refineEdges(pruneSpurs(buildSkeletonGraph(bitmap), 1.5 * k), (points) => rdp(points, 0.2 * k));
   const { nodes, edges } = graph;
 
   const owner = assignPixels(mask.width, mask.height, parts);

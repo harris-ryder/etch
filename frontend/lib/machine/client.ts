@@ -27,6 +27,15 @@ export function stopMachine(): void {
   inOrder(() => machine("stop"));
 }
 
+/**
+ * Sends the stylus back to the bottom-left corner before a new dream, by driving
+ * it into the frame, so every drawing starts from a known 0, 0. It runs while the
+ * picture is being made, and the strokes queue up behind it.
+ */
+export function homeMachine(): void {
+  inOrder(() => machine("home"));
+}
+
 /** Requests go out one at a time, so strokes reach the machine in the order they were drawn. */
 let last: Promise<unknown> = Promise.resolve();
 function inOrder(send: () => Promise<unknown>): void {

@@ -7,7 +7,7 @@ import type { Style } from "../types";
  * composes for it, and it is appended to every image prompt.
  *
  * It has one job: taste. The image model draws the rough pencil sketch
- * itself, with its searching lines, construction marks and faint and firm
+ * itself, with its searching lines and faint and firm
  * strokes, because a real sketch is loose where the form is uncertain and no
  * filter added afterwards can know where that is. The tracer is built to keep
  * all of it (`sketchMask`, `pressureStrokes`); it only needs black pencil on
@@ -16,16 +16,17 @@ import type { Style } from "../types";
 export const HOUSE_STYLE = [
   "A fast, rough gesture drawing in black pencil on plain white paper, done from memory in about a minute by someone who draws every day.",
   "The lines search for the form: contours are drawn two or three times, loosely, never in quite the same place. Some lines are pressed hard and dark, most are light and faint.",
-  "Construction marks are left in: rough circles for heads, hands and joints, boxes for furniture, a centre line down a figure.",
+  "People are real people, never mannequins or robots: every face is drawn, with eyes, brows, a nose and a mouth in a few quick strokes, and an expression that shows what that person feels. Hair, clothes and hands are drawn too. No blank oval heads, no guide lines across a face, no circles for joints.",
+  "The whole scene is seen through a fisheye lens from very close, low or high: strong wide-angle distortion, straight lines bowing into curves, the horizon curved, whatever is nearest the viewer looming large and everything else swinging away to small in the distance.",
   "Mass is built with quick scribbled coils and a few dashes of hatching, not with shading. Much of it is unfinished and trails off into bare paper.",
-  "Human, awkward and unpolished: plain observed proportions, faces barely indicated. The impossible thing in the dream is drawn as plainly as everything else.",
+  "Human, awkward and unpolished, with observed gestures and lively faces. The impossible thing in the dream is drawn as plainly as everything else.",
   "Not a cartoon, not an illustration, not cute, not tidy.",
   "Black pencil line only: no grey wash, no smudging, no tone, no colour, no text, no border, no signature. One drawing of a whole scene on a landscape sheet: a place with figures in it and something happening, never a single object on its own, with a margin of bare paper on every side.",
 ].join(" ");
 
 /** A short description of the house style for the planner, so that it composes for it. */
 export const HOUSE_STYLE_BRIEF =
-  "a fast, rough pencil gesture drawing done from memory: searching overlapping lines, construction circles and boxes left in, scribbled mass, plain observed proportions, faces barely indicated, much of it unfinished and trailing off into bare paper. Never cartoonish, cute or tidy";
+  "a fast, rough pencil gesture drawing done from memory: searching overlapping lines, scribbled mass, people with real drawn faces and clear expressions, the scene bent by a fisheye lens seen from very close, much of it unfinished and trailing off into bare paper. Never cartoonish, cute or tidy";
 
 /** Extra direction for the tracing styles that read tone rather than line. */
 const TONAL: Record<Exclude<Style, "line">, string> = {

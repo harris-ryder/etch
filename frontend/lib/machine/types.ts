@@ -11,6 +11,14 @@ export interface Config {
   lastPort: string | null;
   /** The left knob's motor is on the board's Y socket and the right knob's on X. */
   swap: boolean;
+  /** Screen sizes saved by name, so a known Etch A Sketch needs no measuring. */
+  presets: Preset[];
+}
+
+export interface Preset {
+  name: string;
+  width: number;
+  height: number;
 }
 
 export interface Snapshot {

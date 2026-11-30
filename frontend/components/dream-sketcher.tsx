@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchHealth, streamDraw } from "@/lib/api";
 import { EtchEngine, type Stroke } from "@/lib/engine";
-import { drawOnMachine, stopMachine } from "@/lib/machine/client";
+import { drawOnMachine, homeMachine, stopMachine } from "@/lib/machine/client";
 import { MachineBadge } from "./machine-badge";
 import { Receipt, type ReceiptData } from "./receipt";
 import { Screen } from "./screen";
@@ -128,6 +128,8 @@ export function DreamSketcher() {
       // You would shake a real one before starting a new picture.
       if (engine.current.hasInk || engine.current.busy) await shake();
       else request.current?.abort();
+      // The real one finds its own corner again while the picture is being made.
+      homeMachine();
 
       const controller = new AbortController();
       request.current = controller;

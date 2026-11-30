@@ -13,7 +13,7 @@ import type { Config, Ev, LogEntry, PortInfo, Snapshot, Vec } from "../types";
 import { SimGrbl, type Transport } from "./sim";
 
 const CONFIG_PATH = path.join(process.cwd(), ".etch-machine.json");
-const DEFAULTS: Config = {
+const DEFAULTS: Omit<Config, "presets"> = {
   width: 90,
   height: 60,
   backlash: [0, 0],
@@ -621,6 +621,11 @@ export class Machine {
     const b = Array.isArray(next.backlash) ? next.backlash : this.config.backlash;
     next.backlash = [Math.max(0, Number(b[0]) || 0), Math.max(0, Number(b[1]) || 0)];
     next.swap = !!next.swap;
+    // Until one is saved, the screen that is already measured is the only preset.
+    const presets = Array.isArray(next.presets) ? next.presets : [{ name: "Travel", width: next.width, height: next.height }];
+    next.presets = presets
+      .filter((preset) => preset && typeof preset.name === "string" && preset.name.trim() && preset.width > 0 && preset.height > 0)
+      .map((preset) => ({ name: preset.name.trim(), width: Number(preset.width), height: Number(preset.height) }));
     if (patch.backlash || next.swap !== this.config.swap) this.dirty = true;
     this.config = next;
     try {
@@ -633,11 +638,15 @@ export class Machine {
 }
 
 function loadConfig(): Config {
+  let saved: Partial<Config> = {};
   try {
-    return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")) };
+    saved = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
   } catch {
-    return { ...DEFAULTS };
+    // Nothing saved yet.
   }
+  const config = { ...DEFAULTS, ...saved };
+  // Until one is saved, the screen that is already measured is the only preset.
+  return { ...config, presets: Array.isArray(saved.presets) ? saved.presets : [{ name: "Travel", width: config.width, height: config.height }] };
 }
 
 const holder = globalThis as unknown as { __etchMachine?: Machine };
