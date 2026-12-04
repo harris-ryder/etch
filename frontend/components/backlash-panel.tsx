@@ -9,16 +9,16 @@ import { Input } from "./ui/input";
 
 /** How to read each knob's half of the test, per axis. */
 const SIGNS: [string, string][] = [
-  ["Left and right knob", "The right-hand shape: a short line up, a long loop out to the right and back, then a short line up. The two short lines should be one above the other. If the top one is to the right, raise this by the distance between them; if it is to the left, lower it."],
-  ["Up and down knob", "The left-hand shape: a short line along, a tall loop up and back down, then a short line along. The two short lines should be level. If the second is higher, raise this by the difference; if it is lower, lower it."],
+  ["Left and right knob", "The upright lines of the grid. Each is drawn in two halves that meet at half height, and should be one straight line. If the top half is to the right of the bottom half, raise this by the distance between them; if it is to the left, lower it."],
+  ["Up and down knob", "The level lines of the grid. Each is drawn in two halves that meet at half width, and should be one straight line. If the right half is higher than the left half, raise this by the difference; if it is lower, lower it."],
 ];
 
 /**
  * The slack in the knobs. When a knob changes direction it turns a little way
  * before the stylus follows, so every reversal in a drawing lands short. The
  * machine turns the knob that much further at each reversal; this is where
- * that amount is found: the pen goes out, steps aside and comes straight
- * back, and it should end up level with where it left.
+ * that amount is found: the pen draws a grid, each line in two halves from
+ * opposite directions, and the halves should meet in one straight line.
  */
 export function BacklashPanel() {
   const { snap, config } = useMachine();
@@ -45,7 +45,7 @@ export function BacklashPanel() {
       <section className="flex flex-col gap-4">
         {SIGNS.map(([label, about], axis) => (
           <div key={label}>
-            <SlackField label={`${label} (mm)`} value={backlash[axis]!} onSave={(value) => save(axis as 0 | 1, value)} />
+            <SlackField label={`${label} (units)`} value={backlash[axis]!} onSave={(value) => save(axis as 0 | 1, value)} />
             <p className="mt-1 text-muted">{about}</p>
           </div>
         ))}
@@ -67,7 +67,7 @@ export function BacklashPanel() {
         </Button>
         <p className="text-muted">
           {snap.connected
-            ? "Shake the screen clear first. The pen goes out, steps a little to the side and comes straight back, once for each knob, in the middle of the screen. Change a number and draw it again until both come back level."
+            ? "Shake the screen clear first. The pen draws a grid over the whole screen, which takes several minutes. Each line is drawn in two halves, from opposite directions. Change a number and draw it again until every line is straight."
             : "Connect the machine on the Machine tab first."}
         </p>
       </section>
