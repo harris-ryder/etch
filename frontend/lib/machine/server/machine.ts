@@ -18,7 +18,6 @@ const DEFAULTS: Omit<Config, "presets"> = {
   width: 90,
   height: 60,
   backlash: [0, 0],
-  reversalDwell: 0,
   jogFeed: 800,
   drawFeed: 500,
   lastPort: null,
@@ -430,16 +429,7 @@ export class Machine {
       try {
         for (;;) {
           while (job.sent < all.length) {
-            const before: Vec = [...this.dir];
-            const steps = this.stepsTo(this.clamp(all[job.sent]));
-
-            // A knob is about to reverse: let the stylus catch up with the motor first.
-            const reverses = this.dir[0] !== before[0] || this.dir[1] !== before[1];
-            if (reverses && this.config.reversalDwell > 0) {
-              await this.send(`G4 P${this.config.reversalDwell.toFixed(2)}`, true);
-            }
-
-            for (const step of steps) {
+            for (const step of this.stepsTo(this.clamp(all[job.sent]))) {
               const [x, y] = this.toBoard(step);
               await this.send(`G1 X${fmt(x)} Y${fmt(y)} F${Math.round(feed)}`, true);
               if (token !== this.jobToken) return;
@@ -661,7 +651,6 @@ export class Machine {
     next.drawFeed = positive(next.drawFeed, this.config.drawFeed);
     const b = Array.isArray(next.backlash) ? next.backlash : this.config.backlash;
     next.backlash = [Math.max(0, Number(b[0]) || 0), Math.max(0, Number(b[1]) || 0)];
-    next.reversalDwell = Math.max(0, Number(next.reversalDwell) || 0);
     next.swap = !!next.swap;
     // Until one is saved, the screen that is already measured is the only preset.
     const presets = Array.isArray(next.presets) ? next.presets : [{ name: "Travel", width: next.width, height: next.height }];
