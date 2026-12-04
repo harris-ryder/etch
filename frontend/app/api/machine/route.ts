@@ -46,7 +46,7 @@ export async function POST(req: Request): Promise<Response> {
         await m.jog(num(body.dx, "dx"), num(body.dy, "dy"), num(body.feed, "feed"), body.free === true);
         break;
       case "drawCanvas":
-        result = await m.drawCanvas(points(body.points));
+        result = await m.drawCanvas(points(body.points), Array.isArray(body.frame) ? [num(body.frame[0], "frame x"), num(body.frame[1], "frame y"), num(body.frame[2], "frame width"), num(body.frame[3], "frame height")] : undefined);
         break;
       case "speed": {
         // GRBL's live feed override: back to 100%, then up in 10% steps. It tops out at 200%.
@@ -83,6 +83,9 @@ export async function POST(req: Request): Promise<Response> {
         break;
       case "home":
         await m.home();
+        break;
+      case "backlashTest":
+        await m.backlashTest();
         break;
       case "setCorner":
         result = await m.setCorner();

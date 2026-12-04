@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMachine } from "@/lib/machine/use-machine";
+import { AlgorithmPanel } from "./algorithm-panel";
+import { BacklashPanel } from "./backlash-panel";
 import { MachinePanel } from "./machine-panel";
 
 /**
@@ -12,6 +14,8 @@ import { MachinePanel } from "./machine-panel";
 export function MachineBadge() {
   const { snap } = useMachine();
   const [open, setOpen] = useState(false);
+  /** Which settings are showing: the machine's, the slack in its knobs, or how a dream is drawn. */
+  const [tab, setTab] = useState<"machine" | "backlash" | "algorithm">("machine");
   /** The settings' own height, so the box grows to fit them and no further. */
   const content = useRef<HTMLDivElement | null>(null);
   const [contentHeight, setContentHeight] = useState(0);
@@ -49,7 +53,7 @@ export function MachineBadge() {
     <div
       data-machine={open ? "" : undefined}
       role={open ? "dialog" : undefined}
-      aria-label={open ? "Machine settings" : undefined}
+      aria-label={open ? "Settings" : undefined}
       className={`machine-box fixed right-5 top-4 z-20 group overflow-hidden rounded-[0.62em] border-[1.5px] bg-page transition-colors ${open ? "is-open border-body" : "border-muted hover:border-body"}`}
       // 3px: the outline, top and bottom.
       style={open && contentHeight ? { height: `min(${contentHeight + 3}px, calc(100dvh - 2rem))` } : undefined}
@@ -72,7 +76,22 @@ export function MachineBadge() {
       {open && (
         <div className="machine-box-content absolute right-0 top-0 h-full overflow-y-auto">
           <div ref={content}>
-            <MachinePanel embedded />
+            {/* Kept clear of the cog, which sits in the same corner. */}
+            <div role="tablist" aria-label="Settings" className="flex items-center gap-4 pb-1 pl-6 pr-12 pt-5 text-muted">
+              {(["machine", "backlash", "algorithm"] as const).map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === name}
+                  className={`cursor-pointer capitalize hover:text-body ${tab === name ? "text-body underline underline-offset-4" : ""}`}
+                  onClick={() => setTab(name)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            {tab === "machine" ? <MachinePanel embedded /> : tab === "backlash" ? <BacklashPanel /> : <AlgorithmPanel />}
           </div>
         </div>
       )}

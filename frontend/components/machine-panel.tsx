@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { machine } from "@/lib/machine/client";
+import { machine, redrawOnMachine } from "@/lib/machine/client";
 import { SIM_PORT } from "@/lib/machine/types";
 import type { Config, PortInfo, Preset } from "@/lib/machine/types";
 import { useMachine } from "@/lib/machine/use-machine";
@@ -41,6 +41,8 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
   /** True once both corners have been set by hand, which is when there is a new size worth saving. */
   const [measured, setMeasured] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** True from pressing Draw until the machine has the whole picture. */
+  const [sending, setSending] = useState(false);
   const logEnd = useRef<HTMLDivElement | null>(null);
 
   /** Runs an action, showing any failure above the controls. */
@@ -112,7 +114,8 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
     <TooltipProvider delayDuration={250}>
     <main className={embedded ? "flex w-full flex-col gap-5 px-6 pb-6 pt-4" : "mx-auto flex min-h-dvh w-full max-w-[560px] flex-col gap-5 px-6 py-14"}>
       <header>
-        <h1 className="text-[1.5em]">The machine</h1>
+        {/* Inside the settings the tab already says which page this is. */}
+        {!embedded && <h1 className="text-[1.5em]">The machine</h1>}
         <div className="flex items-baseline justify-between gap-3">
           <p className="min-w-0 text-muted">{status}</p>
           {snap.connected && (
@@ -254,6 +257,22 @@ export function MachinePanel({ embedded = false }: { embedded?: boolean }) {
           </div>
         )}
       </section>
+
+      {/* For when a picture is on the page and the machine did not start on its own. */}
+      {snap.connected && (
+        <Tooltip label="Draw. Finds the bottom-left corner, then draws the picture on the page from the start.">
+          <Button
+            className="w-full"
+            disabled={sending || !!snap.job}
+            onClick={() => {
+              setSending(true);
+              void run(redrawOnMachine).finally(() => setSending(false));
+            }}
+          >
+            {sending ? "Finding the corner…" : "Draw the picture"}
+          </Button>
+        </Tooltip>
+      )}
 
       {config && (
         <details>

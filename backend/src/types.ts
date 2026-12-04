@@ -36,6 +36,10 @@ export type Scene = z.infer<typeof SceneSchema>;
 export const DrawRequestSchema = z.object({
   text: z.string().trim().min(1, "Describe a dream first.").max(2000),
   styleOverride: StyleSchema.optional(),
+  /** Draw for a small screen: a simpler picture, with fewer and larger things, enlarged to fill the screen. */
+  pocket: z.boolean().optional(),
+  /** Go over the firm pencil lines several times so that they read darker. */
+  press: z.boolean().optional(),
 });
 export type DrawRequest = z.infer<typeof DrawRequestSchema>;
 
@@ -112,6 +116,8 @@ export type DrawEvent =
       points: CanvasPoint[];
       /** The move from the end of the previous part to `points[0]` (empty for the first part). */
       connector: CanvasPoint[];
+      /** The box the whole drawing lies in, in canvas units: [x, y, width, height]. The same for every part. */
+      frame: [number, number, number, number];
       trace: PartTrace;
     }
   | { type: "done"; durationMs: number }

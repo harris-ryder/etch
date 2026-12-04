@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { pathLength } from "../geometry/types";
 import type { DrawEvent, PartTrace, Style } from "../types";
-import { applyPlacement, canvasPlacement, splitIntoParts } from "./compose";
+import { applyPlacement, canvasPlacement, filledPlacement, splitIntoParts, WHOLE_CANVAS } from "./compose";
 import { ImageRejectedError, type ImageResult, type SceneImageGenerator } from "./image";
 import { Linker } from "./link";
 import type { ScenePlanner } from "./planner";
@@ -18,6 +18,10 @@ export interface PipelineRequest {
   text: string;
   /** How the picture is turned into line. `line` unless asked otherwise. */
   styleOverride?: Style;
+  /** Draw for a small screen: the drawing is enlarged to fill the screen. */
+  pocket?: boolean;
+  /** Go over the firm pencil lines several times. Off unless asked for. */
+  press?: boolean;
 }
 
 function describe(error: unknown): string {
@@ -66,6 +70,7 @@ export async function* runPipeline(request: PipelineRequest, deps: PipelineDeps)
     const style: Style = request.styleOverride ?? "line";
 
     const planStarted = performance.now();
+    const pocket = request.pocket === true;
     let { scene, receipt: planReceipt } = await deps.planner.plan(request.text);
     yield { type: "plan", ...planReceipt, durationMs: Math.round(performance.now() - planStarted) };
     yield { type: "scene", scene };
@@ -91,12 +96,14 @@ export async function* runPipeline(request: PipelineRequest, deps: PipelineDeps)
     const [raster, thumb] = await Promise.all([loadRaster(image, style === "line" ? SKETCH_SIZE : RASTER_SIZE, style === "line"), thumbnail(image)]);
     yield { type: "image", ...receipt, durationMs: imageMs, width: thumb.width, height: thumb.height, image: thumb.url };
 
-    const placement = canvasPlacement(raster);
     const pieces = splitIntoParts(raster, scene.parts);
     // Line drawings are traced whole and then shared out, so no stroke is cut at a boundary.
     const traceStarted = performance.now();
     const linePaths = style === "line" ? traceLineParts(raster.mask, scene.parts) : null;
     const lineMs = Math.round(performance.now() - traceStarted);
+    // A pocket drawing is enlarged until it fills the canvas; otherwise the whole sheet is shown, margins and all.
+    // The frame is the box the drawing lies in, which is what a machine fits to its screen.
+    const { placement, frame } = pocket && linePaths ? filledPlacement(raster, linePaths) : { placement: canvasPlacement(raster), frame: WHOLE_CANVAS };
 
     const linker = new Linker();
     let drawn = 0;
@@ -114,7 +121,7 @@ export async function* runPipeline(request: PipelineRequest, deps: PipelineDeps)
       const linked = linker.add(path);
       const { connector } = linked;
       // The pencil pressed harder in some places than others. The pen cannot, so it goes over those places several times.
-      const points = style === "line" ? pressPath(linked.points, raster.grey, placement) : linked.points;
+      const points = style === "line" && request.press ? pressPath(linked.points, raster.grey, placement) : linked.points;
       drawn++;
 
       const connectorLength = pathLength(connector);
@@ -129,7 +136,7 @@ export async function* runPipeline(request: PipelineRequest, deps: PipelineDeps)
         traceMs,
         link: { points: connector.length, retraced: Math.round(connectorLength - hop), hop: Math.round(hop) },
       };
-      yield { type: "part", partId: part.id, name: part.name, narration: part.narration, points, connector, trace };
+      yield { type: "part", partId: part.id, name: part.name, narration: part.narration, points, connector, frame, trace };
     }
     if (drawn === 0) throw new Error("The picture came out blank, so there is nothing to draw.");
     yield { type: "done", durationMs: Math.round(performance.now() - started) };

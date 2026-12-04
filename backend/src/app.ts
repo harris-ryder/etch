@@ -62,7 +62,7 @@ export function createApp(options: AppOptions = {}) {
             aborted = true;
           });
           const text = await textInput(body.text).toText();
-          const events = runPipeline({ text, styleOverride: body.styleOverride }, providers);
+          const events = runPipeline({ text, styleOverride: body.styleOverride, pocket: body.pocket, press: body.press }, providers);
           for await (const event of events) {
             if (aborted) break;
             await out.write(`${JSON.stringify(event)}\n`);

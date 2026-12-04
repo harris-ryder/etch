@@ -14,6 +14,10 @@ export const api = hc<AppType>(API_URL);
 export interface DrawInput {
   text: string;
   styleOverride?: Style;
+  /** Draw for a pocket-sized screen. */
+  pocket?: boolean;
+  /** Go over the firm lines several times. */
+  press?: boolean;
 }
 
 function errorMessage(body: unknown, fallback: string): string {
@@ -24,7 +28,7 @@ function errorMessage(body: unknown, fallback: string): string {
 /** Calls `POST /draw` and yields each NDJSON event as it arrives. */
 export async function* streamDraw(input: DrawInput, signal: AbortSignal): AsyncGenerator<DrawEvent> {
   const response = await api.draw.$post(
-    { json: { text: input.text, styleOverride: input.styleOverride } },
+    { json: { text: input.text, styleOverride: input.styleOverride, pocket: input.pocket, press: input.press } },
     { init: { signal } },
   );
 

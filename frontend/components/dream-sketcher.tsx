@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { readAlgorithm } from "@/lib/algorithm";
 import { fetchHealth, streamDraw } from "@/lib/api";
 import { EtchEngine, type Stroke } from "@/lib/engine";
 import { drawOnMachine, homeMachine, stopMachine } from "@/lib/machine/client";
@@ -143,7 +144,7 @@ export function DreamSketcher() {
       };
 
       try {
-        for await (const drawEvent of streamDraw({ text: dream }, controller.signal)) {
+        for await (const drawEvent of streamDraw({ text: dream, ...readAlgorithm() }, controller.signal)) {
           if (controller.signal.aborted) return;
           switch (drawEvent.type) {
             case "plan":
@@ -169,7 +170,7 @@ export function DreamSketcher() {
                 strokes.current.push(stroke);
                 engine.current?.enqueue(stroke);
                 // The same stroke goes to the real Etch A Sketch, which draws it at its own pace.
-                drawOnMachine(stroke.points);
+                drawOnMachine(stroke.points, drawEvent.frame);
               }
               update((previous) => ({ ...previous, parts: [...previous.parts, drawEvent] }));
               break;

@@ -25,11 +25,12 @@ const DEFAULTS: Omit<Config, "presets"> = {
 const POLL_MS = 150;
 /** The page's drawing canvas, and the share of the screen left clear at each edge. */
 const CANVAS: Vec = [1000, 700];
-const CANVAS_INSET = 0.04;
+const CANVAS_INSET = 0.1;
 const DREAM_JOB = "dream";
 /** Homing: how far past the saved screen to drive, how gently, and how far to step back off the frame. */
 const HOME_OVERSHOOT = 1.15;
-const HOME_FEED = 600;
+/** Fast enough that a full push takes about half a minute, slow enough not to stall on the way there. */
+const HOME_FEED = 1200;
 const HOME_BACKOFF = 1;
 const BAUD = 115200;
 
@@ -459,20 +460,23 @@ export class Machine {
 
   /**
    * Draws a piece of a dream. `points` are in the page's canvas units (1000 x 700,
-   * origin top-left) and are fitted inside the calibrated screen, keeping their
-   * shape. While a dream is already being drawn the piece joins the end of it.
+   * origin top-left). The `frame` of the canvas they lie in is fitted
+   * inside the calibrated screen, keeping its shape. While a dream is already being drawn the piece joins the end of it.
    * Does nothing, and says why, when the machine is not ready.
    */
-  async drawCanvas(points: Vec[]): Promise<{ drawing: boolean; reason?: string }> {
+  async drawCanvas(points: Vec[], frame: readonly [number, number, number, number] = [0, 0, CANVAS[0], CANVAS[1]]): Promise<{ drawing: boolean; reason?: string }> {
     if (!this.transport) return { drawing: false, reason: "The machine is not connected." };
     if (!this.homed) return { drawing: false, reason: "The machine's corners are not set." };
     const { width, height } = this.config;
-    const scale = Math.min(width / CANVAS[0], height / CANVAS[1]) * (1 - 2 * CANVAS_INSET);
-    const left = (width - CANVAS[0] * scale) / 2;
-    const bottom = (height - CANVAS[1] * scale) / 2;
+    // The frame is the box of the canvas the drawing lies in: that, not the whole canvas, is fitted to the screen.
+    const [fx, fy, fw, fh] = frame;
+    if (!(fw > 0) || !(fh > 0)) return { drawing: false, reason: "The drawing has no size." };
+    const scale = Math.min(width / fw, height / fh) * (1 - 2 * CANVAS_INSET);
+    const left = (width - fw * scale) / 2 - fx * scale;
+    const bottom = (height - fh * scale) / 2;
     const mapped: Vec[] = [];
     for (const [cx, cy] of points) {
-      const p: Vec = [left + cx * scale, bottom + (CANVAS[1] - cy) * scale];
+      const p: Vec = [left + cx * scale, bottom + (fy + fh - cy) * scale];
       const last = mapped[mapped.length - 1];
       // The tracer's points can be closer together than a motor step.
       if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.02) continue;
@@ -488,6 +492,42 @@ export class Machine {
     if (this.job) return { drawing: false, reason: "The machine is busy with another drawing." };
     await this.draw(mapped, this.config.drawFeed, DREAM_JOB);
     return { drawing: true };
+  }
+
+  /**
+   * Draws the backlash test in the middle of the screen: two hairpins, one for
+   * each knob. Each goes out, steps a little to the side and comes straight
+   * back the same distance, with a short stub before and after. If the slack
+   * in that knob is taken up exactly, the pen comes back to the line it left
+   * and the two stubs are in line; if not, they are apart by the error.
+   * Finds the bottom-left corner first when that has not been done since power-up.
+   */
+  async backlashTest(): Promise<void> {
+    if (!this.homed) await this.home();
+    const { width, height } = this.config;
+    const unit = Math.min(width, height);
+    const out = unit * 0.25;
+    const stub = unit * 0.08;
+    const side = unit * 0.03;
+    const gap = unit * 0.1;
+    // Both hairpins side by side, centred on the screen.
+    const x = (width - (2 * stub + side + gap + out)) / 2;
+    const y = (height - out) / 2;
+    const points: Vec[] = [
+      // Come in going up and right, so both knobs are already pushing that way.
+      [x - stub, y - stub],
+      [x, y],
+      // Up and down knob: along, up, a little across, back down, along.
+      [x + stub, y],
+      [x + stub, y + out],
+      [x + stub + side, y + out],
+      [x + stub + side, y],
+      [x + 2 * stub + side, y],
+    ];
+    // Left and right knob: up, across, a little up, back across, up.
+    const x2 = x + 2 * stub + side + gap;
+    points.push([x2, y], [x2, y + stub], [x2 + out, y + stub], [x2 + out, y + stub + side], [x2, y + stub + side], [x2, y + 2 * stub + side]);
+    await this.draw(points, this.config.drawFeed, "backlash test");
   }
 
   /** Stops whatever is moving without losing position. */
@@ -536,7 +576,7 @@ export class Machine {
     this.requireReady();
     await this.settle();
     const { width, height } = this.config;
-    const feed = Math.min(this.config.jogFeed, HOME_FEED);
+    const feed = HOME_FEED;
     const relative = async (d: Vec): Promise<void> => {
       const [x, y] = this.toBoard(d);
       this.dirty = true;
@@ -544,8 +584,13 @@ export class Machine {
       // Long enough for the whole move at this speed, with room to spare.
       await this.settle(((Math.hypot(d[0], d[1]) / feed) * 60 + 10) * 1000);
     };
-    this.say("info", "Homing: driving into the bottom-left corner");
-    await relative([-width * HOME_OVERSHOOT, -height * HOME_OVERSHOOT]);
+    // Always the whole screen and more, wherever the board thinks the stylus is. The board only
+    // counts the steps it asked for: a drawing that skipped steps leaves its idea of the position
+    // wrong, and a push measured from there stops short of the corner. The origin is then set in
+    // the wrong place, and the next drawing lands off to one side with part of it past the frame.
+    const push: Vec = [-width * HOME_OVERSHOOT, -height * HOME_OVERSHOOT];
+    this.say("info", `Homing: driving ${fmt(-push[0])} × ${fmt(-push[1])} mm into the bottom-left corner`);
+    await relative(push);
     await relative([HOME_BACKOFF, HOME_BACKOFF]);
     await this.setOrigin();
   }

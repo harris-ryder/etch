@@ -20,11 +20,53 @@ export interface Placement {
   offsetY: number;
 }
 
+/** A box on the canvas: [x, y, width, height]. */
+export type Frame = [number, number, number, number];
+export const WHOLE_CANVAS: Frame = [0, 0, CANVAS.width, CANVAS.height];
+
 /** Fits the whole picture inside the canvas, centred, with its proportions kept. */
 export function canvasPlacement(raster: Raster): Placement {
   const { width: w, height: h } = raster.mask;
   const scale = Math.min(CANVAS.width / w, CANVAS.height / h);
   return { scaleX: scale, scaleY: scale, offsetX: (CANVAS.width - w * scale) / 2, offsetY: (CANVAS.height - h * scale) / 2 };
+}
+
+/**
+ * How much of the canvas is left bare on each side of a filled drawing. The
+ * page fades the outer band of its screen away, so a drawing that reached the
+ * edge of the canvas would look cut off.
+ */
+const FILL_INSET = 0.15;
+
+/**
+ * Fits just the drawn part of the picture inside the canvas, enlarged until it
+ * comes within `FILL_INSET` of two opposite edges. `paths` are in raster pixels. The image model
+ * leaves bare paper around a drawing, and on a small screen that is space the
+ * drawing needs.
+ */
+export function filledPlacement(raster: Raster, paths: readonly (readonly Point[])[]): { placement: Placement; frame: Frame } {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const path of paths) {
+    for (const [x, y] of path) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return { placement: canvasPlacement(raster), frame: WHOLE_CANVAS };
+  const scale = Math.min(CANVAS.width / (x1 - x0), CANVAS.height / (y1 - y0)) * (1 - 2 * FILL_INSET);
+  const w = (x1 - x0) * scale;
+  const h = (y1 - y0) * scale;
+  const left = (CANVAS.width - w) / 2;
+  const top = (CANVAS.height - h) / 2;
+  return {
+    placement: { scaleX: scale, scaleY: scale, offsetX: left - x0 * scale, offsetY: top - y0 * scale },
+    frame: [left, top, w, h],
+  };
 }
 
 /**
