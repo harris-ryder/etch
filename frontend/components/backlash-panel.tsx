@@ -45,7 +45,7 @@ export function BacklashPanel() {
       <section className="flex flex-col gap-4">
         {SIGNS.map(([label, about], axis) => (
           <div key={label}>
-            <SlackField label={`${label} (mm)`} value={backlash[axis]!} onSave={(value) => save(axis as 0 | 1, value)} />
+            <SlackField label={`${label} (units)`} value={backlash[axis]!} onSave={(value) => save(axis as 0 | 1, value)} />
             <p className="mt-1 text-muted">{about}</p>
           </div>
         ))}

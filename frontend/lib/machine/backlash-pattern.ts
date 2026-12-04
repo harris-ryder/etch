@@ -23,10 +23,8 @@ import type { Vec } from "./types";
  *     halves meet at half height        halves meet at half width
  *
  * The number of rungs is even, so the line where one ladder's halves meet lies
- * between two rungs of the other ladder and stays easy to read.
- *
- * A plain zigzag does not work for this: all its turns move by the same
- * amount, so the drawing only gets a little narrower.
+ * between two rungs of the other ladder and stays easy to read. (A zigzag
+ * would not show backlash: every turn loses the same amount.)
  */
 
 /** Share of the screen left clear at each edge. Near the frame the knobs skip steps, which would look like backlash. */
@@ -39,7 +37,6 @@ const EDGE_INSET = 0.15;
 const CELLS_ON_SHORT_SIDE = 4;
 /** Smallest travel before the first rung of each pass, in rung pitches. It must be longer than the largest backlash, so the slack is gone before a rung is drawn. */
 const LEAD_IN_PITCHES = 0.5;
-const MIN_RUNGS = 2;
 /** Stops a rung being lost to rounding when the rungs fit exactly. */
 const FIT_TOLERANCE = 1e-6;
 /** The start mark's centre lies this many rung pitches below and left of the grid's corner. */
@@ -70,10 +67,6 @@ function rungPositions(from: number, to: number, pitch: number): number[] {
   const room = to - from - 2 * LEAD_IN_PITCHES * pitch;
   const fitting = Math.floor(room / pitch + FIT_TOLERANCE) + 1;
   const count = fitting - (fitting % 2);
-  if (count < MIN_RUNGS) {
-    throw new Error("The screen is too small for the backlash test.");
-  }
-
   const first = (from + to) / 2 - ((count - 1) * pitch) / 2;
 
   return Array.from({ length: count }, (_, index) => first + index * pitch);
