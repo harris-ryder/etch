@@ -1,5 +1,11 @@
 #!/bin/bash
-# Takes a photo with the phone's camera app and pulls it. Usage: shoot.sh <name>
+# LOCAL TOOL: only works on the original setup. A Nothing phone (model A024)
+# on adb, with its camera app open and pointed at the toy. The tap positions
+# below are that phone's preview and shutter buttons; on any other phone or
+# camera, write your own equivalent. See ../agent-calibration.md.
+#
+# Takes a photo with the phone's camera app and pulls it to $PHOTO_DIR.
+# Usage: shoot.sh <name>
 set -e
 D="${PHOTO_DIR:-.}"
 if adb shell dumpsys window | grep -q "CameraIdleActivity"; then adb shell input tap 632 1200; sleep 2.5; fi

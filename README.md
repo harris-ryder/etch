@@ -44,6 +44,9 @@ by hand first. `frontend/lib/machine/server/machine.ts` owns the serial port;
 the screen size and speeds are saved to `frontend/.etch-machine.json`. With no
 board, the port list offers a simulator.
 
+To set the knob backlash, and for the calibrations known to work, see
+[`docs/calibration`](docs/calibration/README.md).
+
 ## Deploy to Vercel
 
 It is a single project: the page and the API deploy together.
