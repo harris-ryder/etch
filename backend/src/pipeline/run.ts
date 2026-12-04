@@ -6,8 +6,7 @@ import { ImageRejectedError, type ImageResult, type SceneImageGenerator } from "
 import { Linker } from "./link";
 import type { ScenePlanner } from "./planner";
 import { pressPath } from "./pressure";
-import { loadRaster, POCKET_SIZE, RASTER_SIZE, SKETCH_SIZE, type Raster } from "./raster";
-import { Detail } from "./style";
+import { loadRaster, RASTER_SIZE, SKETCH_SIZE, type Raster } from "./raster";
 import { rasterToPath, traceLineParts } from "./vectorise";
 
 export interface PipelineDeps {
@@ -72,33 +71,29 @@ export async function* runPipeline(request: PipelineRequest, deps: PipelineDeps)
 
     const planStarted = performance.now();
     const pocket = request.pocket === true;
-    const detail = pocket ? Detail.Pocket : Detail.Full;
-    let { scene, receipt: planReceipt } = await deps.planner.plan(request.text, { detail });
+    let { scene, receipt: planReceipt } = await deps.planner.plan(request.text);
     yield { type: "plan", ...planReceipt, durationMs: Math.round(performance.now() - planStarted) };
     yield { type: "scene", scene };
 
     let imageStarted = performance.now();
     let result: ImageResult;
     try {
-      result = await deps.images.generate(scene, style, detail);
+      result = await deps.images.generate(scene, style);
     } catch (error) {
       if (!(error instanceof ImageRejectedError)) throw error;
       // The image model's safety filter refused the description. Plan the dream once
       // more, gently, and try again; the new plan replaces the first on the receipt.
       const replanStarted = performance.now();
-      ({ scene, receipt: planReceipt } = await deps.planner.plan(request.text, { gentler: true, detail }));
+      ({ scene, receipt: planReceipt } = await deps.planner.plan(request.text, { gentler: true }));
       yield { type: "plan", ...planReceipt, durationMs: Math.round(performance.now() - replanStarted) };
       yield { type: "scene", scene };
       imageStarted = performance.now();
-      result = await deps.images.generate(scene, style, detail);
+      result = await deps.images.generate(scene, style);
     }
     const { image, receipt } = result;
     const imageMs = Math.round(performance.now() - imageStarted);
     // A line drawing is a pencil sketch: it needs a finer raster and a mask that keeps its faint strokes.
-    // A pocket drawing is a few thick outlines: a coarse raster and a plain mask give one clean line each.
-    const sketch = style === "line" && !pocket;
-    const size = pocket ? POCKET_SIZE : sketch ? SKETCH_SIZE : RASTER_SIZE;
-    const [raster, thumb] = await Promise.all([loadRaster(image, size, sketch), thumbnail(image)]);
+    const [raster, thumb] = await Promise.all([loadRaster(image, style === "line" ? SKETCH_SIZE : RASTER_SIZE, style === "line"), thumbnail(image)]);
     yield { type: "image", ...receipt, durationMs: imageMs, width: thumb.width, height: thumb.height, image: thumb.url };
 
     const pieces = splitIntoParts(raster, scene.parts);

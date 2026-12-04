@@ -1,7 +1,7 @@
 import type { Scene, Style, Usage } from "../types";
 import { withRejection, type ImageResult, type SceneImageGenerator } from "../pipeline/image";
 import { MAX_PARTS, normaliseScene, type PlanOptions, type PlanResult, type ScenePlanner } from "../pipeline/planner";
-import { Detail, HOUSE_STYLE_BRIEF, imagePromptFor } from "../pipeline/style";
+import { HOUSE_STYLE_BRIEF, imagePromptFor } from "../pipeline/style";
 
 export interface OpenAIConfig {
   apiKey: string;
@@ -51,9 +51,6 @@ The "parts":
 - Use 3 to ${MAX_PARTS}. They are regions of the same picture, not separate images, and are only used to decide the order of drawing and what the storyteller says. Order them so the drawing unfolds like a story: the setting first, then the strange thing, then the figures and what they are doing.
 - Together the boxes should cover everything in the picture. The setting's box can span the whole sheet; give each other thing a tighter box around where your description puts it. Where boxes overlap, the smaller box takes that area.
 - Keep every box inside the sheet (x + w <= 1, y + h <= 1) and at least 0.15 wide and tall.`;
-
-/** Added to the dream for a pocket screen. It overrides the richer rules above. */
-const POCKET_NOTE = `This drawing is for a tiny screen, 6 by 4 centimetres, and must be drawn in about ten minutes. Where the rules above ask for more, this note wins. Describe a simple scene: one main subject, large in the middle of the sheet, one or two smaller figures or things that show what is happening, and a simple setting (a horizon, a doorway, a hill, a moon). Each thing may have a few inner lines that show what it is (a window, a fold, a wave crest), but no textures and no busy background. No crowd, no fisheye, no hidden second thing. A face is simple: eyes, brows and a mouth. The description is 4 to 6 sentences. Use 3 or 4 parts.`;
 
 /** Added to the dream when the image model's safety filter refused the first description. */
 const GENTLER_NOTE = `An image model refused to draw your last description of this dream. Describe it again so that it will be accepted: keep the feeling and the essential image, but suggest rather than show. Nothing violent, bloody, sexual or frightening in the wording; no weapons, wounds, nudity or drugs; no real people, brands or named characters. Turn anything like that into a plain object, a shape or an absence.`;
@@ -127,8 +124,7 @@ export class OpenAIScenePlanner implements ScenePlanner {
   ) {}
 
   async plan(text: string, options: PlanOptions = {}): Promise<PlanResult> {
-    const pocket = options.detail === Detail.Pocket ? `\n\n${POCKET_NOTE}` : "";
-    const user = `The dream:\n${text}${pocket}${options.gentler ? `\n\n${GENTLER_NOTE}` : ""}`;
+    const user = `The dream:\n${text}${options.gentler ? `\n\n${GENTLER_NOTE}` : ""}`;
     let lastError: unknown;
     // The model occasionally returns a shape zod rejects; one retry is usually enough.
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -182,8 +178,8 @@ const SIZE = "1536x1024";
 export class OpenAIImageGenerator implements SceneImageGenerator {
   constructor(private readonly config: OpenAIConfig) {}
 
-  async generate(scene: Scene, style: Style, detail = Detail.Full): Promise<ImageResult> {
-    const prompt = imagePromptFor(scene.prompt, style, detail);
+  async generate(scene: Scene, style: Style): Promise<ImageResult> {
+    const prompt = imagePromptFor(scene.prompt, style);
     const payload = await withRejection(() =>
       postJson<ImageResponse>(this.config, "/images/generations", {
         model: this.config.imageModel,

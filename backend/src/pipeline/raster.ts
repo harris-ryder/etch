@@ -12,8 +12,6 @@ export interface Raster {
 export const RASTER_SIZE = 1024;
 /** Working resolution for a pencil sketch, whose strokes are thin and close together. */
 export const SKETCH_SIZE = 1536;
-/** A pocket drawing: thick, simple outlines need few pixels, and fewer pixels give fewer wiggles to draw. */
-export const POCKET_SIZE = 512;
 
 /**
  * The ink mask for a pencil sketch. A single cut-off for the whole picture
