@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ReadlineParser, SerialPort } from "serialport";
+import { backlashPattern } from "../backlash-pattern";
 import { SIM_PORT } from "../types";
 import type { Config, Ev, LogEntry, PortInfo, Snapshot, Vec } from "../types";
 import { SimGrbl, type Transport } from "./sim";
@@ -495,39 +496,16 @@ export class Machine {
   }
 
   /**
-   * Draws the backlash test in the middle of the screen: two hairpins, one for
-   * each knob. Each goes out, steps a little to the side and comes straight
-   * back the same distance, with a short stub before and after. If the slack
-   * in that knob is taken up exactly, the pen comes back to the line it left
-   * and the two stubs are in line; if not, they are apart by the error.
+   * Draws the backlash test over the whole screen: a grid whose lines are each
+   * drawn in two halves, from opposite directions of one knob. If the slack in
+   * that knob is taken up exactly, the halves meet and the line is straight;
+   * if not, the line has a step in it the size of the error.
    * Finds the bottom-left corner first when that has not been done since power-up.
    */
   async backlashTest(): Promise<void> {
     if (!this.homed) await this.home();
     const { width, height } = this.config;
-    const unit = Math.min(width, height);
-    const out = unit * 0.25;
-    const stub = unit * 0.08;
-    const side = unit * 0.03;
-    const gap = unit * 0.1;
-    // Both hairpins side by side, centred on the screen.
-    const x = (width - (2 * stub + side + gap + out)) / 2;
-    const y = (height - out) / 2;
-    const points: Vec[] = [
-      // Come in going up and right, so both knobs are already pushing that way.
-      [x - stub, y - stub],
-      [x, y],
-      // Up and down knob: along, up, a little across, back down, along.
-      [x + stub, y],
-      [x + stub, y + out],
-      [x + stub + side, y + out],
-      [x + stub + side, y],
-      [x + 2 * stub + side, y],
-    ];
-    // Left and right knob: up, across, a little up, back across, up.
-    const x2 = x + 2 * stub + side + gap;
-    points.push([x2, y], [x2, y + stub], [x2 + out, y + stub], [x2 + out, y + stub + side], [x2, y + stub + side], [x2, y + 2 * stub + side]);
-    await this.draw(points, this.config.drawFeed, "backlash test");
+    await this.draw(backlashPattern(width, height), this.config.drawFeed, "backlash test");
   }
 
   /** Stops whatever is moving without losing position. */
