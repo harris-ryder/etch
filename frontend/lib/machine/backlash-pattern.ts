@@ -42,6 +42,10 @@ const LEAD_IN_PITCHES = 0.5;
 const MIN_RUNGS = 2;
 /** Stops a rung being lost to rounding when the rungs fit exactly. */
 const FIT_TOLERANCE = 1e-6;
+/** The start mark's centre lies this many rung pitches below and left of the grid's corner. */
+const MARK_OFFSET_PITCHES = 0.25;
+/** Half the width of the start mark's cross, in rung pitches. */
+const MARK_ARM_PITCHES = 0.12;
 
 /** Which knob a ladder tests. Its rails run along that knob's axis. */
 enum Knob {
@@ -106,6 +110,22 @@ function ladderPath({ knob, from, to, base, depth, pitch }: Ladder): Vec[] {
 }
 
 /**
+ * A small cross centred on `centre`, drawn as one line that starts and ends there.
+ * The same moves every time, so two crosses at one point lie exactly on top of each other.
+ */
+function crossPath([x, y]: Vec, arm: number): Vec[] {
+  return [
+    [x, y],
+    [x + arm, y],
+    [x - arm, y],
+    [x, y],
+    [x, y + arm],
+    [x, y - arm],
+    [x, y],
+  ];
+}
+
+/**
  * The whole test as stylus positions in the board's units (origin bottom-left, Y up),
  * filling a screen of `width` x `height` apart from the edge inset.
  */
@@ -120,6 +140,17 @@ export function backlashPattern(width: number, height: number): Vec[] {
   const xLadder: Ladder = { knob: Knob.X, from: left, to: right, base: bottom, depth: top - bottom, pitch };
   const yLadder: Ladder = { knob: Knob.Y, from: bottom, to: top, base: left, depth: right - left, pitch };
 
+  // A cross just below and left of the grid, drawn at the start and again at the end.
+  // If the two crosses do not lie on top of each other, the machine lost its place during the test.
+  const corner: Vec = [left, bottom];
+  const mark: Vec = [left - MARK_OFFSET_PITCHES * pitch, bottom - MARK_OFFSET_PITCHES * pitch];
+  const cross = crossPath(mark, MARK_ARM_PITCHES * pitch);
+
+  // Both crosses are reached from the grid's corner, so the knobs arrive turning the same way.
+  const start: Vec[] = [corner, ...cross, corner];
+  const end: Vec[] = [corner, ...cross];
+
   // The X ladder ends at the top-left corner. The line down to the foot of the Y ladder is the frame's left side.
-  return [...ladderPath(xLadder), ...ladderPath(yLadder)];
+  // The Y ladder ends at the bottom-right corner, and the way back to the mark runs along the bottom rail.
+  return [...start, ...ladderPath(xLadder), ...ladderPath(yLadder), ...end];
 }

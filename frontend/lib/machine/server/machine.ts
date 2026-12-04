@@ -18,6 +18,7 @@ const DEFAULTS: Omit<Config, "presets"> = {
   width: 90,
   height: 60,
   backlash: [0, 0],
+  reversalDwell: 0,
   jogFeed: 800,
   drawFeed: 500,
   lastPort: null,
@@ -429,7 +430,16 @@ export class Machine {
       try {
         for (;;) {
           while (job.sent < all.length) {
-            for (const step of this.stepsTo(this.clamp(all[job.sent]))) {
+            const before: Vec = [...this.dir];
+            const steps = this.stepsTo(this.clamp(all[job.sent]));
+
+            // A knob is about to reverse: let the stylus catch up with the motor first.
+            const reverses = this.dir[0] !== before[0] || this.dir[1] !== before[1];
+            if (reverses && this.config.reversalDwell > 0) {
+              await this.send(`G4 P${this.config.reversalDwell.toFixed(2)}`, true);
+            }
+
+            for (const step of steps) {
               const [x, y] = this.toBoard(step);
               await this.send(`G1 X${fmt(x)} Y${fmt(y)} F${Math.round(feed)}`, true);
               if (token !== this.jobToken) return;
@@ -568,9 +578,17 @@ export class Machine {
     // the wrong place, and the next drawing lands off to one side with part of it past the frame.
     const push: Vec = [-width * HOME_OVERSHOOT, -height * HOME_OVERSHOOT];
     this.say("info", `Homing: driving ${fmt(-push[0])} × ${fmt(-push[1])} mm into the bottom-left corner`);
-    await relative(push);
-    await relative([HOME_BACKOFF, HOME_BACKOFF]);
-    await this.setOrigin();
+
+    // The page sends a dream's strokes without waiting on this, so a failure here would
+    // otherwise go unseen: the strokes are then quietly refused, as the origin is not set.
+    try {
+      await relative(push);
+      await relative([HOME_BACKOFF, HOME_BACKOFF]);
+      await this.setOrigin();
+    } catch (err) {
+      this.say("err", `Homing failed, so the drawing will not be sent: ${(err as Error).message}`);
+      throw err;
+    }
   }
 
   /** Declares the stylus's current spot to be the bottom-left corner (0, 0). */
@@ -643,6 +661,7 @@ export class Machine {
     next.drawFeed = positive(next.drawFeed, this.config.drawFeed);
     const b = Array.isArray(next.backlash) ? next.backlash : this.config.backlash;
     next.backlash = [Math.max(0, Number(b[0]) || 0), Math.max(0, Number(b[1]) || 0)];
+    next.reversalDwell = Math.max(0, Number(next.reversalDwell) || 0);
     next.swap = !!next.swap;
     // Until one is saved, the screen that is already measured is the only preset.
     const presets = Array.isArray(next.presets) ? next.presets : [{ name: "Travel", width: next.width, height: next.height }];

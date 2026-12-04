@@ -6,6 +6,11 @@ export interface Config {
   height: number;
   /** Knob slack per axis in millimetres of stylus travel. */
   backlash: Vec;
+  /**
+   * Seconds to wait before a knob reverses, so a stylus that trails the motor
+   * (belt stretch, drag in the powder) can catch up. 0 turns it off.
+   */
+  reversalDwell: number;
   jogFeed: number;
   drawFeed: number;
   lastPort: string | null;

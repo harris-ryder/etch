@@ -11,6 +11,7 @@ units** (what the app calls "mm"), not real millimetres, unless marked.
 | Screen size | 385 x 250 units | 2026-12-04 | Calibrated by hand in the app (preset "pocket 2") |
 | Backlash X (left knob) | 10.5 units | 2026-12-04 | 12 over-corrected by about 1.5, see entry 4 |
 | Backlash Y (right knob) | 7 units | 2026-12-04 | Measured step 6.9 units (entry 2); confirmed in entry 4 |
+| Reversal dwell | 0 (off) | 2026-12-04 | 0.5 s was tried in entry 5 and did not help |
 | Drawing speed | 500 | default | |
 | Swap motors | off | set by hand in the app | |
 
@@ -165,6 +166,96 @@ Planned tests:
 - Return-to-start mark: draw a small cross at the start and again at the end
   at the same point. Any offset is lost steps.
 
-### 5. Clean run with X 10.5, Y 7 (2026-12-04)
+### 5. Combined test: X 10.5, Y 7, 0.5 s dwell, start/end marks (2026-12-04)
 
-Result: _pending_ (waiting for a shake).
+Changes before this run:
+
+- New config `reversalDwell` (seconds). The driver sends `G4 P<s>` before
+  any move that reverses a knob, so a lagging stylus can catch up.
+- The test pattern now draws a small cross below-left of the grid at the
+  start, and again at the same point at the end. Both are reached from the
+  grid's corner, so the knobs arrive turning the same way.
+
+What each part of the result tells us:
+
+| Look at | Compare with entry 4 | Meaning |
+| --- | --- | --- |
+| Y tip gaps (upright lines) | was about 5 units | Smaller: elastic lag confirmed. Same: not lag |
+| X tip gaps (level lines) | was about 3 units | Confounded: the X backlash also changed (12 to 10.5), which alone can widen these by up to 1.5 |
+| X step (upright lines) | was -1.5 | Near 0: X 10.5 is right |
+| Hooks at corners | present | The dwell is only at reversals, not corners, so hooks should stay. If they go, the cause is different |
+| The two crosses | new | Offset between them: the machine lost its place (lost steps or drift) |
+
+Photos: `2026-12-04_4-dwell-marks.jpg`, `2026-12-04_4-cross-zoom.png`.
+
+| Measure | Entry 4 (X 12, no dwell) | Entry 5 (X 10.5, 0.5 s dwell) |
+| --- | --- | --- |
+| X step per upright line, left to right | -1.4, -1.2, -1.2, -1.6, -1.9, -3.9 | +1.3, +1.1, 0, -0.1, -0.5, -0.9 |
+| X step, mean | -1.5 | +0.15 |
+| Y step per level line, top to bottom | -1.7, 0.1, 1.3, 0.7 | -1.7, -0.5, 0.8, 0.1 |
+| Y tip gaps (upright lines) | 4.6, 5.1, 5.4, 4.9, 4.9 | 6.2, 6.4, 2.3, 3.6, 7.7 (one misread dropped) |
+| X tip gaps (level lines) | 2.3, 2.8, 3.6, 3.3 (mean 3.0) | 4.9, 4.4, 5.4, 4.6 (mean 4.8) |
+
+- **Finding:** X 10.5 is right on average (mean step +0.15). Y 7 is still
+  right (mean -0.3).
+- **Finding: the X slack depends on position.** In both runs the X step
+  falls by about 2.2 units from the left line to the right line. The true X
+  slack is about 11.8 at the left of the grid and about 9.6 at the right.
+  One number can only be right in the middle. The error at the edges is
+  about 1 unit (0.15 mm).
+- **Finding: the dwell did not help.** The Y tip gaps did not shrink. The X
+  tip gaps grew by 1.8, which matches the 1.5 drop in X backlash, not the
+  dwell. So the stylus is not slowly catching up over time.
+- **Finding:** the tip gaps respond to backlash compensation one to one. So
+  at a tip, the stylus behaves as if the slack were about 5 units larger
+  than on the long lines.
+- **Finding: the two crosses lie on top of each other**, within about 1 unit
+  as far as the photo shows. No lost steps over a full test.
+- **Finding: the straight diagonal to the cross is drawn as a curve.** The
+  end of the test runs left along the bottom rail and then diagonally down
+  and left to the cross. The line leaves the rail early and bends: Y hardly
+  moves at first, though Y was not reversing. The end point is in the right
+  place.
+- **New hypothesis (stiction plus stretch):** when a knob stops, the belt
+  stretch cannot overcome the stylus's static friction, so the stylus stops a
+  few units short. Waiting does not help, as nothing moves it. When the other
+  knob moves, the vibration breaks the friction and the stylus slides the
+  rest of the way. This fits all four signs: the gaps at tips, no help from
+  the dwell, the hooks at corners, and the curved diagonal.
+- **Change:** reversal dwell set back to 0, as it slows dreams for no gain.
+
+Next tests:
+
+- Reversal overshoot: at each reversal, go past the tip by a few units and
+  come back, to push the stylus through the friction. If the tip gaps close,
+  make the overshoot a calibrated setting.
+- Position-dependent X backlash (left and right values, interpolated):
+  worth it only if 0.15 mm at the edges matters for drawings.
+
+### 6. First dream after calibration: board lost power, then homing failed (2026-12-04)
+
+- The power plug fell out before the dream reached the board. Reconnected.
+  The power-up cleared the origin, as expected.
+- The next dream homed (the push into the corner finished), but the origin
+  was never set. The strokes were then refused without a message, so the
+  page drew the dream but the machine did nothing.
+- Running homing again by hand worked (27.8 s). The cause of the first
+  failure is unknown: the page drops the error, and the route did not log it.
+- **Change (code):** `home()` now writes the reason to the machine log
+  before it fails, so the next failure can be seen.
+- Second power drop of the session (the first was during the oversize test
+  in entry 1). Check that the plug is firmly in.
+
+### 7. First dream on the calibrated machine (2026-12-04)
+
+Photo at about 20%: `2026-12-04_5-first-dream-20pct.jpg`. Backlash 10.5, 7.
+Drawn with "Draw the picture" on the Machine tab.
+
+- The picture fills the screen and stays clear of the frame. The outlines
+  are coherent, and closed shapes close.
+- Firm strokes show as doubled lines. That is the pressure passes ("go over
+  dark lines"), drawn a hair apart on purpose.
+- **Finding: it is slow.** 28,366 points at F500 run at about 1.25 points
+  per second, so about 5 hours for one dream. The test grid (68 points of
+  long lines) takes 11 minutes; a dream is thousands of tiny moves, and
+  each one is a separate G1 that GRBL must slow down for.
