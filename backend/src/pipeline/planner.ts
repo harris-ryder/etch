@@ -1,3 +1,4 @@
+import type { Detail } from "./style";
 import { SceneSchema, type PlanReceipt, type Scene } from "../types";
 
 /** Stage 2: turns dream text into a description of one picture, and the parts to draw it in. */
@@ -8,6 +9,8 @@ export interface ScenePlanner {
 export interface PlanOptions {
   /** Set when the image model refused the first description: plan it again, more gently. */
   gentler?: boolean;
+  /** How much the picture may hold. */
+  detail?: Detail;
 }
 
 export interface PlanResult {

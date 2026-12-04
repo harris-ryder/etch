@@ -12,7 +12,8 @@ units** (what the app calls "mm"), not real millimetres, unless marked.
 | Backlash X (left knob) | 10.5 units | 2026-12-04 | 12 over-corrected by about 1.5, see entry 4 |
 | Backlash Y (right knob) | 7 units | 2026-12-04 | Measured step 6.9 units (entry 2); confirmed in entry 4 |
 | Reversal dwell | 0 (off) | 2026-12-04 | 0.5 s was tried in entry 5 and did not help |
-| Drawing speed | 500 | default | |
+| Drawing speed | 1000 (200%) | 2026-12-04 | To fit a dream in about 10 minutes, see entry 8 |
+| Dream detail | "Optimise for the pocket" on, "Go over dark lines" off | 2026-12-04 | Set in the browser's Algorithm tab, see entry 8 |
 | Swap motors | off | set by hand in the app | |
 
 Saved by the server in `frontend/.etch-machine.json` (git-ignored).
@@ -259,3 +260,76 @@ Drawn with "Draw the picture" on the Machine tab.
   per second, so about 5 hours for one dream. The test grid (68 points of
   long lines) takes 11 minutes; a dream is thousands of tiny moves, and
   each one is a separate G1 that GRBL must slow down for.
+- Stopped at about 20%. Too slow to be useful.
+
+### 8. Making dreams fit in about 10 minutes (2026-12-04)
+
+Offline model of machine time (`dreamtime.ts`: same mapping, backlash 10.5
+and 7, straight-line time only, so the real machine is somewhat slower). Same
+dream, "a lighthouse on a cliff above a stormy sea, with a small boat".
+
+| Version | Points | Reversals | Drawn units | Take-up units | Minutes at F1000 |
+| --- | --- | --- | --- | --- | --- |
+| Full, pressure passes on | 83,511 | 40,005 | 102,488 | 307,899 | 410 |
+| Full, no pressure passes | 28,299 | 11,705 | 37,730 | 89,968 | 128 |
+| Full picture traced at 384 px | 12,697 | 4,255 | 19,679 | 33,016 | 53 |
+| **Pocket picture (new), 512 px** | 1,761 | 279 | 5,221 | 2,083 | **7.3** |
+
+- **Finding:** backlash take-up is about 70% of a full dream's time. Every
+  tiny wobble in a traced pencil line reverses a knob, and each reversal
+  turns that knob 7 to 10.5 units with the stylus standing still.
+- **Finding:** a lower trace resolution alone does not work. The sketch
+  turns into tangles and still takes about an hour
+  (`2026-12-04_6-resolution-sweep.png`).
+- **Change (code):** "Optimise for the pocket" now changes the picture, not
+  only its placement. The planner is asked for one main subject and one or
+  two simple things around it, in 2 or 3 parts. The image model is asked for
+  thick, clean, single marker outlines with no shading or detail
+  (`POCKET_STYLE` in `backend/src/pipeline/style.ts`). It is traced at
+  512 px with a plain mask (`POCKET_SIZE`). Result:
+  `2026-12-04_7-pocket-picture.png` and `2026-12-04_7-pocket-trace.png`.
+- **Change:** drawing speed set to **1000** (200%).
+
+### 9. Pocket detail raised (2026-12-04)
+
+The user judged the first pocket pictures too simple and asked for about
+double. The planner now allows one main subject, one or two smaller figures
+or things, a simple setting, a few inner lines per thing, and 3 or 4 parts.
+The image style asks for 3 to 5 shapes, picture-book style.
+
+Same dream, two new pictures (`2026-12-04_8-pocket-v1-v2.png`: first pocket
+version on the left, two new ones to the right):
+
+| Version | Points | Minutes at F1000 (straight-line model) |
+| --- | --- | --- |
+| Pocket v1 | 1,761 | 7.3 |
+| Pocket v2, picture 1 | 2,490 | 10.3 |
+| Pocket v2, picture 2 | 2,479 | 10.3 |
+
+About 1.4x the line and time of v1. A full 2x would model at about 15
+minutes, and the real machine is slower than the model.
+
+### 10. Board stopped answering (2026-12-04)
+
+- During a dream the board went silent: no status reports, no reply to
+  commands. The USB port stayed open, so the USB chip had power but the
+  controller did not answer. Reconnecting found nothing that answered like
+  GRBL. Both plugs looked fully in (photo check).
+- The user power-cycled it. The USB port came back under a new name,
+  `/dev/cu.usbserial-10` (was `-110`). Connecting to the new name worked.
+- Third drop-out of the session (entries 1 and 6, plus one unrequested
+  board restart seen in the log). Suspect the power supply, since homing
+  stalls the motors against the frame and draws the most current.
+
+### 11. Homing makes the board go silent (2026-12-04)
+
+- With the new error log (entry 6), the cause of a failed homing showed:
+  "Homing failed, so the drawing will not be sent: The board stopped
+  answering". The board went silent for more than 1.5 s while the motors
+  were stalled against the frame. A second homing straight after worked.
+- Fits the power-supply suspicion in entry 10: the stall draws the most
+  current. Ideas to try: home slower (`HOME_FEED` is 1200, was 600), or push
+  less far past the corner (`HOME_OVERSHOOT` 1.15).
+- The dream that followed had 7,955 points at F1000 and ran at about 7
+  points a second, so about 19 minutes. Pocket pictures vary more than the
+  two offline tests (about 2,500 points) suggested.

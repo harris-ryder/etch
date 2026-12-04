@@ -1,6 +1,6 @@
 import type { Scene, Style } from "../types";
 import { withRejection, type ImageResult, type SceneImageGenerator } from "../pipeline/image";
-import { imagePromptFor } from "../pipeline/style";
+import { Detail, imagePromptFor } from "../pipeline/style";
 import { OpenAIScenePlanner, postJson, readImage, readUsage, type ApiUsage } from "./openai";
 
 export interface OpenRouterConfig {
@@ -40,8 +40,8 @@ export class OpenRouterScenePlanner extends OpenAIScenePlanner {
 export class OpenRouterImageGenerator implements SceneImageGenerator {
   constructor(private readonly config: OpenRouterConfig) {}
 
-  async generate(scene: Scene, style: Style): Promise<ImageResult> {
-    const prompt = imagePromptFor(scene.prompt, style);
+  async generate(scene: Scene, style: Style, detail = Detail.Full): Promise<ImageResult> {
+    const prompt = imagePromptFor(scene.prompt, style, detail);
     const payload = await withRejection(() =>
       postJson<ImagesResponse>({ ...this.config, headers: HEADERS }, "/images", {
         model: this.config.imageModel,

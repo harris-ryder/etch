@@ -35,7 +35,30 @@ const TONAL: Record<Exclude<Style, "line">, string> = {
   spiral: "Exception to the above: render the main forms in smooth greyscale gradients with strong contrast.",
 };
 
+/** How much a picture may hold. A pocket screen is small and slow to draw on. */
+export enum Detail {
+  Full = "full",
+  Pocket = "pocket",
+}
+
+/**
+ * The style for a pocket screen. The machine draws about 1.5 mm a second and
+ * loses time at every turn, so a picture must be a few long, clean lines.
+ * Thick outlines trace to one clean centre line each; a sketch's many thin
+ * searching lines trace to tangles.
+ */
+export const POCKET_STYLE = [
+  "A simple line drawing in thick black marker on plain white paper, like a bold picture-book illustration.",
+  "Three to five clear shapes fill the sheet. Each is drawn with clean, confident, unbroken outlines, drawn once, plus a few inner lines that say what it is.",
+  "No shading, no hatching, no texture, no scribbles, no patterns. A face is simple: eyes, brows and a mouth.",
+  "Large areas of bare white paper between the shapes. Black outline only: no grey, no fill, no colour, no text, no border, no signature.",
+].join(" ");
+
 /** The full image prompt: the planner's description of the picture, then the house style. */
-export function imagePromptFor(picture: string, style: Style): string {
+export function imagePromptFor(picture: string, style: Style, detail = Detail.Full): string {
+  if (detail === Detail.Pocket) {
+    return `${picture.trim()}\n\n${POCKET_STYLE}`;
+  }
+
   return style === "line" ? `${picture.trim()}\n\n${HOUSE_STYLE}` : `${picture.trim()}\n\n${HOUSE_STYLE} ${TONAL[style]}`;
 }

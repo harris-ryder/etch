@@ -1,8 +1,9 @@
+import type { Detail } from "./style";
 import type { ImageReceipt, Scene, Style } from "../types";
 
 /** Stage 3: produces ONE picture (PNG/JPEG/WebP bytes) of the whole scene, in the house style. */
 export interface SceneImageGenerator {
-  generate(scene: Scene, style: Style): Promise<ImageResult>;
+  generate(scene: Scene, style: Style, detail?: Detail): Promise<ImageResult>;
 }
 
 /**
